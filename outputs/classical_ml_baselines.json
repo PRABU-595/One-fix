@@ -1,0 +1,14 @@
+{
+  "A": {
+    "IsolationForest_AUROC": 0.5610389610389611,
+    "OneClassSVM_AUROC": 0.6233766233766234
+  },
+  "B": {
+    "IsolationForest_AUROC": 0.8478830205150589,
+    "OneClassSVM_AUROC": 0.8862941946748144
+  },
+  "C": {
+    "IsolationForest_AUROC": 0.5499636891793754,
+    "OneClassSVM_AUROC": 0.5021350762527232
+  }
+}

@@ -1,0 +1,110 @@
+{
+  "pretrain_all_A_seed42": {
+    "auroc": 0.9948051948051948,
+    "ci_lo": 0.9841897233201582,
+    "ci_hi": 1.0,
+    "checkpoint": "outputs/checkpoints\\finetune_pretrain_all_A_frac1.00_seed42.pt"
+  },
+  "pretrain_all_A_seed43": {
+    "auroc": 0.9727272727272727,
+    "ci_lo": 0.91699604743083,
+    "ci_hi": 1.0,
+    "checkpoint": "outputs/checkpoints\\finetune_pretrain_all_A_frac1.00_seed43.pt"
+  },
+  "pretrain_all_A_seed44": {
+    "auroc": 0.9818181818181819,
+    "ci_lo": 0.9446640316205533,
+    "ci_hi": 1.0,
+    "checkpoint": "outputs/checkpoints\\finetune_pretrain_all_A_frac1.00_seed44.pt"
+  },
+  "pretrain_A_A_seed42": {
+    "auroc": 0.9506493506493506,
+    "ci_lo": 0.8616600790513833,
+    "ci_hi": 1.0,
+    "checkpoint": "outputs/checkpoints\\finetune_pretrain_A_A_frac1.00_seed42.pt"
+  },
+  "pretrain_A_A_seed43": {
+    "auroc": 0.9766233766233766,
+    "ci_lo": 0.9288537549407114,
+    "ci_hi": 1.0,
+    "checkpoint": "outputs/checkpoints\\finetune_pretrain_A_A_frac1.00_seed43.pt"
+  },
+  "pretrain_A_A_seed44": {
+    "auroc": 0.9675324675324675,
+    "ci_lo": 0.901185770750988,
+    "ci_hi": 1.0,
+    "checkpoint": "outputs/checkpoints\\finetune_pretrain_A_A_frac1.00_seed44.pt"
+  },
+  "pretrain_all_B_seed42": {
+    "auroc": 0.9823221300742034,
+    "ci_lo": 0.9635298626863091,
+    "ci_hi": 0.9957349059808788,
+    "checkpoint": "outputs/checkpoints\\finetune_pretrain_all_B_frac1.00_seed42.pt"
+  },
+  "pretrain_all_B_seed43": {
+    "auroc": 0.9860323003055435,
+    "ci_lo": 0.9653203977686151,
+    "ci_hi": 0.9986320280827828,
+    "checkpoint": "outputs/checkpoints\\finetune_pretrain_all_B_frac1.00_seed43.pt"
+  },
+  "pretrain_all_B_seed44": {
+    "auroc": 0.9941073766914011,
+    "ci_lo": 0.9800865800865801,
+    "ci_hi": 1.0,
+    "checkpoint": "outputs/checkpoints\\finetune_pretrain_all_B_frac1.00_seed44.pt"
+  },
+  "pretrain_B_B_seed42": {
+    "auroc": 0.983195111305107,
+    "ci_lo": 0.9553811903680145,
+    "ci_hi": 0.9990110571780713,
+    "checkpoint": "outputs/checkpoints\\finetune_pretrain_B_B_frac1.00_seed42.pt"
+  },
+  "pretrain_B_B_seed43": {
+    "auroc": 0.9616979484941074,
+    "ci_lo": 0.9216852416481008,
+    "ci_hi": 0.990915056523617,
+    "checkpoint": "outputs/checkpoints\\finetune_pretrain_B_B_frac1.00_seed43.pt"
+  },
+  "pretrain_B_B_seed44": {
+    "auroc": 0.9749017896115233,
+    "ci_lo": 0.9421861471861471,
+    "ci_hi": 0.995914226858345,
+    "checkpoint": "outputs/checkpoints\\finetune_pretrain_B_B_frac1.00_seed44.pt"
+  },
+  "pretrain_all_C_seed42": {
+    "auroc": 0.7243703703703703,
+    "ci_lo": 0.6503791927444165,
+    "ci_hi": 0.8037156000628031,
+    "checkpoint": "outputs/checkpoints\\finetune_pretrain_all_C_frac1.00_seed42.pt"
+  },
+  "pretrain_all_C_seed43": {
+    "auroc": 0.7058518518518518,
+    "ci_lo": 0.555727683714715,
+    "ci_hi": 0.8272260108921292,
+    "checkpoint": "outputs/checkpoints\\finetune_pretrain_all_C_frac1.00_seed43.pt"
+  },
+  "pretrain_all_C_seed44": {
+    "auroc": 0.7249074074074076,
+    "ci_lo": 0.6050218579234972,
+    "ci_hi": 0.8323521421107628,
+    "checkpoint": "outputs/checkpoints\\finetune_pretrain_all_C_frac1.00_seed44.pt"
+  },
+  "pretrain_C_C_seed42": {
+    "auroc": 0.7517777777777778,
+    "ci_lo": 0.6628893441336723,
+    "ci_hi": 0.8378840605106027,
+    "checkpoint": "outputs/checkpoints\\finetune_pretrain_C_C_frac1.00_seed42.pt"
+  },
+  "pretrain_C_C_seed43": {
+    "auroc": 0.7800925925925926,
+    "ci_lo": 0.6858993433889512,
+    "ci_hi": 0.8658264633582922,
+    "checkpoint": "outputs/checkpoints\\finetune_pretrain_C_C_frac1.00_seed43.pt"
+  },
+  "pretrain_C_C_seed44": {
+    "auroc": 0.766,
+    "ci_lo": 0.6851629983732538,
+    "ci_hi": 0.8364188340722812,
+    "checkpoint": "outputs/checkpoints\\finetune_pretrain_C_C_frac1.00_seed44.pt"
+  }
+}

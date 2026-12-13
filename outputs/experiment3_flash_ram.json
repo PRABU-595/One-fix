@@ -1,0 +1,70 @@
+{
+  "flash": {
+    "shared_per_domain_kb": {
+      "A": 143.859375,
+      "B": 175.6640625,
+      "C": 128.296875
+    },
+    "shared_dedup_total_kb": 200.9912889871723,
+    "mean_encoder_kb": 123.41451175641384,
+    "encoder_kb_per_domain": {
+      "A": 123.94991922455574,
+      "B": 118.93843464560779,
+      "C": 127.35518139907796
+    },
+    "separate_per_domain_kb": {
+      "A": 143.859375,
+      "B": 175.6640625,
+      "C": 128.296875
+    },
+    "separate_total_kb": 447.8203125,
+    "flash_saving_kb": 246.8290235128277,
+    "flash_saving_pct": 55.117871303086034
+  },
+  "ram": {
+    "A": {
+      "tensor_arena_kb": 32.0,
+      "preproc_kb": 4.0,
+      "total_kb": 36.0,
+      "fits_tensors_only": {
+        "stm32h743": true,
+        "stm32l476": true,
+        "stm32f429": true
+      },
+      "note": "fits (tensors only) - not full runtime guarantee"
+    },
+    "B_streaming": {
+      "tensor_arena_kb": 48.0,
+      "preproc_kb": 6.0,
+      "total_kb": 54.0,
+      "fits_tensors_only": {
+        "stm32h743": true,
+        "stm32l476": true,
+        "stm32f429": true
+      },
+      "note": "fits (tensors only) - not full runtime guarantee"
+    },
+    "B_naive": {
+      "tensor_arena_kb": 48.0,
+      "preproc_kb": 930.0,
+      "total_kb": 978.0,
+      "fits_tensors_only": {
+        "stm32h743": false,
+        "stm32l476": false,
+        "stm32f429": false
+      },
+      "note": "fits (tensors only) - not full runtime guarantee"
+    },
+    "C": {
+      "tensor_arena_kb": 16.0,
+      "preproc_kb": 1.875,
+      "total_kb": 17.875,
+      "fits_tensors_only": {
+        "stm32h743": true,
+        "stm32l476": true,
+        "stm32f429": true
+      },
+      "note": "fits (tensors only) - not full runtime guarantee"
+    }
+  }
+}

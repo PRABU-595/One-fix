@@ -1,0 +1,63 @@
+==============================================================================
+FINAL RESULTS SUMMARY - ONE MODEL, THREE FAULTS
+==============================================================================
+
+H1/H2 - Low-Label Regime (10% Labels) (mean AUROC +/- std across seeds)
+Config                         Domain A           Domain B           Domain C
+----------------------------------------------------------------------------
+pretrain_all            0.9017 +/-0.023    0.9622 +/-0.009    0.7198 +/-0.029
+pretrain_BC             0.9580 +/-0.029    0.9509 +/-0.016    0.7320 +/-0.028
+pretrain_AC             0.9325 +/-0.034    0.9678 +/-0.007    0.7224 +/-0.014
+pretrain_AB             0.8515 +/-0.065    0.9478 +/-0.008    0.7118 +/-0.007
+pretrain_A              0.9338 +/-0.028    0.9655 +/-0.007    0.7096 +/-0.036
+pretrain_B              0.9368 +/-0.051    0.9230 +/-0.032    0.7355 +/-0.022
+pretrain_C              0.9615 +/-0.024    0.9764 +/-0.008    0.7541 +/-0.008
+
+H1/H2 - Full-Label Regime (100% Labels) (mean AUROC +/- std across seeds)
+Config                         Domain A           Domain B           Domain C
+----------------------------------------------------------------------------
+pretrain_all            0.9831 +/-0.009    0.9875 +/-0.005    0.7085 +/-0.009
+pretrain_BC             0.9857 +/-0.009    0.9882 +/-0.005    0.7161 +/-0.009
+pretrain_AC             0.9827 +/-0.004    0.9907 +/-0.000    0.7094 +/-0.014
+pretrain_AB             0.9913 +/-0.003    0.9828 +/-0.003    0.7099 +/-0.017
+pretrain_A              0.9649 +/-0.011    0.9911 +/-0.003    0.7156 +/-0.019
+pretrain_B              0.9905 +/-0.008    0.9733 +/-0.009    0.7263 +/-0.015
+pretrain_C              0.9866 +/-0.009    0.9908 +/-0.006    0.7487 +/-0.013
+
+H3 - Flash Storage Savings & Microcontroller Memory Footprint (Measured INT8 TFLite)
+  Shared Model (deduplicated): 201.0 KB
+  Separate Models (sum):       447.8 KB
+  Flash Memory Saved:          55.1% (246.8 KB)
+
+Microcontroller RAM Fit Analysis (tensors + preprocessing buffers):
+  Domain A           : Total RAM =   36.0 KB  [stm32h743: YES, stm32l476: YES, stm32f429: YES]
+  Domain B_streaming : Total RAM =   54.0 KB  [stm32h743: YES, stm32l476: YES, stm32f429: YES]
+  Domain B_naive     : Total RAM =  978.0 KB  [stm32h743: NO, stm32l476: NO, stm32f429: NO]
+  Domain C           : Total RAM =   17.9 KB  [stm32h743: YES, stm32l476: YES, stm32f429: YES]
+
+H4 - Foundation Model Zero-Shot AUROC Comparison (MOMENT-1-large)
+  moment_zero_shot_domain_A          : 0.7000
+  moment_zero_shot_domain_B          : 0.5196
+  moment_zero_shot_domain_C          : 0.6885
+
+H5 - Bootstrap 95% Confidence Intervals (by recording / file unit)
+  pretrain_all_A_seed42           : 0.9948 [95% CI: 0.9842, 1.0000]
+  pretrain_all_A_seed43           : 0.9727 [95% CI: 0.9170, 1.0000]
+  pretrain_all_A_seed44           : 0.9818 [95% CI: 0.9447, 1.0000]
+  pretrain_A_A_seed42             : 0.9506 [95% CI: 0.8617, 1.0000]
+  pretrain_A_A_seed43             : 0.9766 [95% CI: 0.9289, 1.0000]
+  pretrain_A_A_seed44             : 0.9675 [95% CI: 0.9012, 1.0000]
+  pretrain_all_B_seed42           : 0.9823 [95% CI: 0.9635, 0.9957]
+  pretrain_all_B_seed43           : 0.9860 [95% CI: 0.9653, 0.9986]
+  pretrain_all_B_seed44           : 0.9941 [95% CI: 0.9801, 1.0000]
+  pretrain_B_B_seed42             : 0.9832 [95% CI: 0.9554, 0.9990]
+  pretrain_B_B_seed43             : 0.9617 [95% CI: 0.9217, 0.9909]
+  pretrain_B_B_seed44             : 0.9749 [95% CI: 0.9422, 0.9959]
+  pretrain_all_C_seed42           : 0.7244 [95% CI: 0.6504, 0.8037]
+  pretrain_all_C_seed43           : 0.7059 [95% CI: 0.5557, 0.8272]
+  pretrain_all_C_seed44           : 0.7249 [95% CI: 0.6050, 0.8324]
+  pretrain_C_C_seed42             : 0.7518 [95% CI: 0.6629, 0.8379]
+  pretrain_C_C_seed43             : 0.7801 [95% CI: 0.6859, 0.8658]
+  pretrain_C_C_seed44             : 0.7660 [95% CI: 0.6852, 0.8364]
+
+==============================================================================

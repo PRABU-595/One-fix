@@ -1,0 +1,290 @@
+[
+  {
+    "domain": "A",
+    "pretrain": "pretrain_all",
+    "label_frac": 0.02,
+    "auroc_mean": 0.7614718614718615,
+    "auroc_std": 0.054114285686580915,
+    "n_runs": 3
+  },
+  {
+    "domain": "A",
+    "pretrain": "pretrain_all",
+    "label_frac": 0.05,
+    "auroc_mean": 0.8086580086580085,
+    "auroc_std": 0.030222527576981958,
+    "n_runs": 3
+  },
+  {
+    "domain": "A",
+    "pretrain": "pretrain_all",
+    "label_frac": 0.1,
+    "auroc_mean": 0.9017316017316017,
+    "auroc_std": 0.023288272997944164,
+    "n_runs": 3
+  },
+  {
+    "domain": "A",
+    "pretrain": "pretrain_all",
+    "label_frac": 0.25,
+    "auroc_mean": 0.9562770562770563,
+    "auroc_std": 0.0026685774904627434,
+    "n_runs": 3
+  },
+  {
+    "domain": "A",
+    "pretrain": "pretrain_all",
+    "label_frac": 0.5,
+    "auroc_mean": 0.9727272727272727,
+    "auroc_std": 0.013906821129185336,
+    "n_runs": 3
+  },
+  {
+    "domain": "A",
+    "pretrain": "pretrain_all",
+    "label_frac": 1.0,
+    "auroc_mean": 0.9831168831168832,
+    "auroc_std": 0.009059934864266837,
+    "n_runs": 3
+  },
+  {
+    "domain": "A",
+    "pretrain": "pretrain_A",
+    "label_frac": 0.02,
+    "auroc_mean": 0.8017316017316017,
+    "auroc_std": 0.06507632542662525,
+    "n_runs": 3
+  },
+  {
+    "domain": "A",
+    "pretrain": "pretrain_A",
+    "label_frac": 0.05,
+    "auroc_mean": 0.8463203463203463,
+    "auroc_std": 0.054114285686580964,
+    "n_runs": 3
+  },
+  {
+    "domain": "A",
+    "pretrain": "pretrain_A",
+    "label_frac": 0.1,
+    "auroc_mean": 0.9337662337662338,
+    "auroc_std": 0.02750877032955369,
+    "n_runs": 3
+  },
+  {
+    "domain": "A",
+    "pretrain": "pretrain_A",
+    "label_frac": 0.25,
+    "auroc_mean": 0.9220779220779219,
+    "auroc_std": 0.04135502163140433,
+    "n_runs": 3
+  },
+  {
+    "domain": "A",
+    "pretrain": "pretrain_A",
+    "label_frac": 0.5,
+    "auroc_mean": 0.9506493506493506,
+    "auroc_std": 0.02325606236980654,
+    "n_runs": 3
+  },
+  {
+    "domain": "A",
+    "pretrain": "pretrain_A",
+    "label_frac": 1.0,
+    "auroc_mean": 0.964935064935065,
+    "auroc_std": 0.010761734107927318,
+    "n_runs": 3
+  },
+  {
+    "domain": "B",
+    "pretrain": "pretrain_all",
+    "label_frac": 0.02,
+    "auroc_mean": 0.9263058344245598,
+    "auroc_std": 0.021251261343119537,
+    "n_runs": 3
+  },
+  {
+    "domain": "B",
+    "pretrain": "pretrain_all",
+    "label_frac": 0.05,
+    "auroc_mean": 0.945438673068529,
+    "auroc_std": 0.016498344461589768,
+    "n_runs": 3
+  },
+  {
+    "domain": "B",
+    "pretrain": "pretrain_all",
+    "label_frac": 0.1,
+    "auroc_mean": 0.9622435617634221,
+    "auroc_std": 0.008642073275086579,
+    "n_runs": 3
+  },
+  {
+    "domain": "B",
+    "pretrain": "pretrain_all",
+    "label_frac": 0.25,
+    "auroc_mean": 0.9775934817401426,
+    "auroc_std": 0.005764137287804551,
+    "n_runs": 3
+  },
+  {
+    "domain": "B",
+    "pretrain": "pretrain_all",
+    "label_frac": 0.5,
+    "auroc_mean": 0.9894514767932489,
+    "auroc_std": 0.0018547284714072476,
+    "n_runs": 3
+  },
+  {
+    "domain": "B",
+    "pretrain": "pretrain_all",
+    "label_frac": 1.0,
+    "auroc_mean": 0.987487269023716,
+    "auroc_std": 0.004920075198286305,
+    "n_runs": 3
+  },
+  {
+    "domain": "B",
+    "pretrain": "pretrain_B",
+    "label_frac": 0.02,
+    "auroc_mean": 0.9007711334206315,
+    "auroc_std": 0.04724135777864911,
+    "n_runs": 3
+  },
+  {
+    "domain": "B",
+    "pretrain": "pretrain_B",
+    "label_frac": 0.05,
+    "auroc_mean": 0.9004801396769969,
+    "auroc_std": 0.009514761229997207,
+    "n_runs": 3
+  },
+  {
+    "domain": "B",
+    "pretrain": "pretrain_B",
+    "label_frac": 0.1,
+    "auroc_mean": 0.922959406372763,
+    "auroc_std": 0.03179248147592447,
+    "n_runs": 3
+  },
+  {
+    "domain": "B",
+    "pretrain": "pretrain_B",
+    "label_frac": 0.25,
+    "auroc_mean": 0.9591881274552597,
+    "auroc_std": 0.013153995518788215,
+    "n_runs": 3
+  },
+  {
+    "domain": "B",
+    "pretrain": "pretrain_B",
+    "label_frac": 0.5,
+    "auroc_mean": 0.9793758184199041,
+    "auroc_std": 0.0010504531556957764,
+    "n_runs": 3
+  },
+  {
+    "domain": "B",
+    "pretrain": "pretrain_B",
+    "label_frac": 1.0,
+    "auroc_mean": 0.9732649498035792,
+    "auroc_std": 0.008852172450809591,
+    "n_runs": 3
+  },
+  {
+    "domain": "C",
+    "pretrain": "pretrain_all",
+    "label_frac": 0.02,
+    "auroc_mean": 0.6726942628903414,
+    "auroc_std": 0.04177375745656643,
+    "n_runs": 3
+  },
+  {
+    "domain": "C",
+    "pretrain": "pretrain_all",
+    "label_frac": 0.05,
+    "auroc_mean": 0.7102638586298718,
+    "auroc_std": 0.027302626906449478,
+    "n_runs": 3
+  },
+  {
+    "domain": "C",
+    "pretrain": "pretrain_all",
+    "label_frac": 0.1,
+    "auroc_mean": 0.719840232389252,
+    "auroc_std": 0.02926911502431694,
+    "n_runs": 3
+  },
+  {
+    "domain": "C",
+    "pretrain": "pretrain_all",
+    "label_frac": 0.25,
+    "auroc_mean": 0.7032486080852095,
+    "auroc_std": 0.0085301742389657,
+    "n_runs": 3
+  },
+  {
+    "domain": "C",
+    "pretrain": "pretrain_all",
+    "label_frac": 0.5,
+    "auroc_mean": 0.7141031227305737,
+    "auroc_std": 0.012335462188519502,
+    "n_runs": 3
+  },
+  {
+    "domain": "C",
+    "pretrain": "pretrain_all",
+    "label_frac": 1.0,
+    "auroc_mean": 0.7085257806826434,
+    "auroc_std": 0.009214523530016937,
+    "n_runs": 3
+  },
+  {
+    "domain": "C",
+    "pretrain": "pretrain_C",
+    "label_frac": 0.02,
+    "auroc_mean": 0.6954877753570564,
+    "auroc_std": 0.056385126311106204,
+    "n_runs": 3
+  },
+  {
+    "domain": "C",
+    "pretrain": "pretrain_C",
+    "label_frac": 0.05,
+    "auroc_mean": 0.7645848462841928,
+    "auroc_std": 0.015063935750684238,
+    "n_runs": 3
+  },
+  {
+    "domain": "C",
+    "pretrain": "pretrain_C",
+    "label_frac": 0.1,
+    "auroc_mean": 0.7541128056160735,
+    "auroc_std": 0.008366621031909684,
+    "n_runs": 3
+  },
+  {
+    "domain": "C",
+    "pretrain": "pretrain_C",
+    "label_frac": 0.25,
+    "auroc_mean": 0.7504865649963689,
+    "auroc_std": 0.018743209008589782,
+    "n_runs": 3
+  },
+  {
+    "domain": "C",
+    "pretrain": "pretrain_C",
+    "label_frac": 0.5,
+    "auroc_mean": 0.7520164609053498,
+    "auroc_std": 0.010896675540777823,
+    "n_runs": 3
+  },
+  {
+    "domain": "C",
+    "pretrain": "pretrain_C",
+    "label_frac": 1.0,
+    "auroc_mean": 0.7487388041636408,
+    "auroc_std": 0.0131640119297218,
+    "n_runs": 3
+  }
+]
