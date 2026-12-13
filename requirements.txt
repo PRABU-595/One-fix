@@ -1,0 +1,13 @@
+torch>=2.2
+numpy>=1.26,<2.0
+scipy
+scikit-learn
+pandas
+matplotlib
+tqdm
+h5py
+soundfile
+librosa
+tensorflow-cpu
+momentfm
+huggingface_hub

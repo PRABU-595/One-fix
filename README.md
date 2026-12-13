@@ -1,128 +1,63 @@
-# One Model, Three Faults: End-to-End Pipeline
+# One Model, Three Faults
 
-Cross-domain multi-task fault detection across civil infrastructure (Z24 Bridge vibration), municipal water distribution (water pipe acoustics), and industrial process telemetry (SKAB).
+Cross-domain fault detection with a single shared TCN backbone across three modalities:
 
----
+- **Domain A:** Z24 Bridge vibration (SHM)
+- **Domain B:** Water pipe leak acoustics
+- **Domain C:** SKAB industrial telemetry
 
-## Hardware & Target System Specifications
-- **GPU:** NVIDIA RTX 6000 Ada Generation (48 GB VRAM, CUDA 12.x)
-- **Target OS:** Ubuntu 22.04 LTS
-- **Architecture:** PyTorch 2.x + CUDA 12.1, INT8 TFLite Edge Runtime, MOMENT Foundation Model
+The shared backbone (104,000 parameters) plus three domain stems and heads (171,075 parameters in total) deploys as one INT8 TFLite binary of about 201 KB. Three separate models need about 447.8 KB, so sharing saves 55.1% of flash.
 
----
+## Key Results (mean AUROC, 3 seeds, 100% labels)
 
-## Directory Structure
+| Method | Domain A | Domain B | Domain C |
+|---|---|---|---|
+| Isolation Forest | 0.561 | 0.848 | 0.550 |
+| One-Class SVM | 0.623 | 0.886 | 0.502 |
+| MOMENT-1-large (zero-shot) | 0.700 | 0.520 | 0.689 |
+| Scratch (no pretraining) | 0.969 | 0.989 | 0.686 |
+| Single-domain pretrain | 0.965 | 0.973 | 0.749 |
+| **Shared pretrain (`pretrain_all`)** | **0.983** | 0.988 | 0.709 |
+
+Pretraining helps most when labels are scarce. For example, on Domain B with 10% labels, `pretrain_all` reaches 0.962 against 0.923 for single-domain pretraining. Domain C has wide bootstrap confidence intervals because SKAB has few scenarios.
+
+Full tables are in `outputs/final_results_table.txt`. Plots are in `figures/`.
+
+## Repository Layout
 
 ```text
-one_model_three_faults/
-├── README.md
-├── 00_setup_envs.sh          # Sets up venv_main, venv_tflite, venv_foundation
-├── 01_download_datasets.sh   # Downloads and verifies Domains A, B, and C
-├── 02_run_preprocessing.sh   # Runs preprocessing for all 3 domains
-├── 03_run_stage1.sh          # Runs model verification, pretrain, finetune, gate
-├── 04_run_stage2.sh          # Runs experiments 1, 2, 3, 4, 5 & builds final table
-├── run_smoke.sh              # 10-minute smoke test
-├── run_all.sh                # End-to-end full execution
-├── package_results.sh        # Packages all deliverables into all_results.tar.gz
-├── data/
-│   ├── domain_A/             # Z24 Bridge KW43 mat files
-│   ├── domain_B/             # Water pipe acoustic wav files (normal/, leak/)
-│   └── domain_C/             # SKAB repository (git cloned)
-├── outputs/
-│   ├── checkpoints/          # Pretrained & fine-tuned checkpoints
-│   ├── tflite/               # Quantized INT8 .tflite models
-│   └── ...                   # Tables, JSON summaries, and plots
-└── scripts/
-    ├── utils.py              # parse_env() and bootstrap_auroc_ci()
-    ├── model.py              # MultiDomainModel, TCN backbone, param counting
-    ├── preprocess_A.py       # Z24 Bridge STFT processing
-    ├── preprocess_B.py       # Mendeley pipe acoustic STFT processing
-    ├── preprocess_C.py       # SKAB telemetry windowing & z-score
-    ├── pretrain.py           # Phase 1: 7 autoencoder pretraining configs x seeds
-    ├── finetune.py           # Phase 2: Supervised fine-tuning across label fracs
-    ├── stage1_gate.py        # Validation gate (must PASS before Stage 2)
-    ├── experiment1.py        # H1 & H2: Label efficiency evaluation & plot
-    ├── experiment2.py        # H1 ablation heatmap
-    ├── experiment3.py        # H3: Flash savings (step 9g fix) & MCU RAM fit
-    ├── run_tflite_conversion.py # Subprocess INT8 conversion orchestrator
-    ├── tflite_ops.py         # 3-converter fallback chain & INT8 verification
-    ├── experiment4.py        # H4 & H5: MOMENT foundation model comparisons
-    ├── experiment5.py        # Bootstrap 95% CIs by recording/file unit
-    └── build_final_table.py  # Aggregates all deliverables into final table
+.
+├── 00_setup_envs.sh ... 04_run_stage2.sh   # Pipeline stages
+├── run_all.sh / run_smoke.sh               # Full run / quick smoke test
+├── package_results.sh                      # Archive deliverables
+├── scripts/                                # Python modules (model, preprocessing, training, experiments, figures)
+├── outputs/                                # Result JSONs, final table, INT8 .tflite binaries
+├── figures/                                # Publication figures (PNG)
+└── requirements.txt
 ```
 
----
+Raw datasets, checkpoints, intermediate `.npz` files and manuscript drafts are not tracked (see `.gitignore`).
 
-## Quick Start on the GPU Server
+## Reproducing
 
-### 1. Extract Archive on the Server
 ```bash
-unzip one_model_three_faults.zip
-cd one_model_three_faults
-chmod +x *.sh
-```
-
-### 2. Setup Isolated Virtual Environments
-Creates `venv_main`, `venv_tflite`, and `venv_foundation`:
-```bash
-bash 00_setup_envs.sh
-```
-
-### 3. Prepare Datasets
-```bash
-bash 01_download_datasets.sh
-```
-- **Domain A (Z24 Bridge):** Download the KW43 `.mat` files from [Zenodo (3745914)](https://zenodo.org/record/3745914) into `data/domain_A/`.
-- **Domain B (Water Pipe Acoustics):** Download from [Mendeley Data](https://data.mendeley.com/datasets/p6kk6ryk7d) into `data/domain_B/normal/` and `data/domain_B/leak/`.
-- **Domain C (SKAB Telemetry):** Automatically cloned by `01_download_datasets.sh` into `data/domain_C/SKAB`.
-
-### 4. Run Preprocessing
-Generates all spectrograms, windowed telemetry, and test splits:
-```bash
+bash 00_setup_envs.sh          # venvs: main, tflite, foundation
+bash 01_download_datasets.sh   # SKAB auto; Z24 and Leak per printed instructions
 bash 02_run_preprocessing.sh
+bash run_smoke.sh              # quick check (~10 min)
+bash run_all.sh                # full pipeline
+python scripts/generate_paper_figures.py
+python scripts/generate_separate_graphs.py
 ```
 
-### 5. Run Smoke Test (< 10 Minutes)
-Verifies the complete pipeline end-to-end on 1 seed with 3 epochs:
-```bash
-bash run_smoke.sh
-```
-Expected output:
-- `outputs/stage1_gate.txt`: `PASS`
-- `outputs/model_param_counts.env`: Machine-readable key=value format
-- `outputs/final_results_table.txt`: Populated with smoke AUROC scores
+Extra experiments: `scripts/run_classical_baselines.py` (IF, OC-SVM), `scripts/ablation_scratch.py`, `scripts/ablation_full_finetune.py`.
 
-### 6. Run Full Training & All Experiments
-Runs all 7 pretraining configurations across 3 seeds (100 epochs), 6 label fractions, all 5 experiments, and compiles the final report:
-```bash
-bash run_all.sh
-```
+## Datasets
 
----
+- Z24 Bridge: https://zenodo.org/record/3745914
+- Water pipe acoustics: https://data.mendeley.com/datasets/p6kk6ryk7d and Zenodo record 18631450
+- SKAB: https://github.com/waico/SKAB
 
-## GroupNorm Consistency Rule (Rule 7)
-If INT8 TFLite conversion fails due to GroupNorm compatibility on edge runtimes:
-```bash
-# Re-run pretraining and fine-tuning with BatchNorm:
-bash 03_run_stage1.sh --norm batch
+## Hardware
 
-# Run downstream experiments using the _bn checkpoints:
-bash 04_run_stage2.sh
-```
-
----
-
-## Deliverables Checklist
-All outputs land in `outputs/` and are packaged into `outputs/all_results.tar.gz`:
-- `outputs/final_results_table.txt`
-- `outputs/experiment1_label_efficiency.png`
-- `outputs/experiment1_summary.json`
-- `outputs/experiment2_ablation_heatmap.png`
-- `outputs/experiment2_summary.json`
-- `outputs/experiment3_flash_ram.json`
-- `outputs/experiment4_foundation_results.json`
-- `outputs/experiment5_bootstrap_ci.json`
-- `outputs/model_param_counts.txt`
-- `outputs/model_param_counts.env`
-- `outputs/finetune_results.json`
-- `outputs/stage1_gate.txt`
+Training was run on an NVIDIA RTX 6000 Ada (48 GB). Target MCUs for the RAM and flash analysis: STM32H743, STM32L476, STM32F429.
