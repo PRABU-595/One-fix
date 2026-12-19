@@ -137,7 +137,18 @@ def main():
             return a[:K].std(axis=0, keepdims=True)
 
         t_end_af = int(0.70 * len(af_raw))
-        rows = [af_raw[K:t_end_af] - cal_mu(af_raw)]
+        # Calibrate anomaly-free.csv per 1000-row segment (first K=100 rows per chunk)
+        # so slow thermal drift on ch5/ch0/ch1 doesn't shift later train_normal af windows
+        seg_len = 1000
+        af_centered_chunks = []
+        af_train_wins = []
+        for s in range(0, t_end_af, seg_len):
+            chunk = af_raw[s:min(s + seg_len, t_end_af)]
+            if len(chunk) <= K + WIN_LEN:
+                continue
+            af_centered_chunks.append(chunk[K:] - cal_mu(chunk))
+
+        rows = list(af_centered_chunks)
         ft_loaded = [load_fault_file(f) for f in finetune_files]
         for data_raw, labels_raw in ft_loaded:
             fa = int(np.argmax(labels_raw > 0)) if labels_raw.max() > 0 else len(labels_raw)
@@ -156,8 +167,9 @@ def main():
             x = (data - cal_mu(data))[K:] / scale
             return x, (None if labels is None else labels[K:])
 
-        af, _ = prep_file(af_raw[:t_end_af])
-        train_normal = list(sliding_windows(af, WIN_LEN, WIN_STEP))
+        train_normal = []
+        for cc in af_centered_chunks:
+            train_normal.extend(sliding_windows(cc / scale, WIN_LEN, WIN_STEP))
         train_normal_src = [0] * len(train_normal)
         val_normal = []
         test_normal_extra = []
