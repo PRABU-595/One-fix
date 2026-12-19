@@ -130,53 +130,61 @@ def main():
     guard = WIN_LEN
 
     if args.norm == 'percal':
-        def cal_stats(a):
-            return a[:K].mean(axis=0, keepdims=True), a[:K].std(axis=0, keepdims=True)
+        def cal_mu(a):
+            return a[:K].mean(axis=0, keepdims=True)
 
-        # Floor computed from train-side files ONLY (anomaly-free + finetune_files)
-        train_side_arrays = [af_raw] + [load_fault_file(f)[0] for f in finetune_files]
-        train_sds = np.stack([cal_stats(a)[1][0] for a in train_side_arrays], axis=0)
-        floor = 0.1 * np.median(train_sds, axis=0, keepdims=True) + 1e-8
+        def cal_sd(a):
+            return a[:K].std(axis=0, keepdims=True)
+
+        t_end_af = int(0.70 * len(af_raw))
+        rows = [af_raw[K:t_end_af] - cal_mu(af_raw)]
+        ft_loaded = [load_fault_file(f) for f in finetune_files]
+        for data_raw, labels_raw in ft_loaded:
+            fa = int(np.argmax(labels_raw > 0)) if labels_raw.max() > 0 else len(labels_raw)
+            if fa > K + WIN_LEN:
+                rows.append(data_raw[K:fa] - cal_mu(data_raw))
+        pool = np.concatenate(rows, axis=0)
+        scale = np.maximum(pool.std(axis=0, keepdims=True), 1e-6)
+        mu = cal_mu(af_raw)
+
+        # Diagnostic: show how much K=100 sd_K was amplifying channels vs pooled scale
+        exp_sds = np.stack([cal_sd(d)[0] for d, _ in ft_loaded], axis=0)
+        print("Domain C sd_K / SCALE (median across ft files):", np.round(np.median(exp_sds / scale, axis=0), 4))
+        print("Domain C pooled SCALE:", np.round(scale[0], 6))
 
         def prep_file(data, labels=None):
-            mu_f, sd_f = cal_stats(data)
-            sd_f = np.maximum(sd_f, floor)
-            x = ((data - mu_f) / sd_f)[K:]
+            x = (data - cal_mu(data))[K:] / scale
             return x, (None if labels is None else labels[K:])
 
-        af, _ = prep_file(af_raw)
-        mu, sd = cal_stats(af_raw)
-        sd = np.maximum(sd, floor)
+        af, _ = prep_file(af_raw[:t_end_af])
+        train_normal = list(sliding_windows(af, WIN_LEN, WIN_STEP))
+        train_normal_src = [0] * len(train_normal)
+        val_normal = []
+        test_normal_extra = []
     else:
         t_end_raw = int(0.70 * len(af_raw))
         mu = af_raw[:t_end_raw].mean(axis=0, keepdims=True)
-        sd = af_raw[:t_end_raw].std(axis=0, keepdims=True) + 1e-8
+        scale = np.maximum(af_raw[:t_end_raw].std(axis=0, keepdims=True), 1e-6)
 
         def prep_file(data, labels=None):
-            return (data - mu) / sd, labels
+            return (data - mu) / scale, labels
 
         af, _ = prep_file(af_raw)
-
-    T = len(af)
-    t_end = int(0.70 * T)
-    v_end = int(0.85 * T)
-
-    # Non-overlapping temporal splits with explicit GUARD gap of WIN_LEN samples
-    tr_start, tr_end = 0, t_end
-    va_start, va_end = t_end + guard, v_end
-    te_start, te_end = v_end + guard, T
-    tr_slice = af[tr_start:tr_end]
-    va_slice = af[va_start:va_end]
-    te_slice = af[te_start:te_end]
-    last_tr_end = tr_start + ((len(tr_slice) - WIN_LEN) // WIN_STEP) * WIN_STEP + WIN_LEN
-    last_va_end = va_start + ((len(va_slice) - WIN_LEN) // WIN_STEP) * WIN_STEP + WIN_LEN
-    assert last_tr_end <= va_start, f"Train/val overlap: last_tr_end={last_tr_end} > va_start={va_start}"
-    assert last_va_end <= te_start, f"Val/test overlap: last_va_end={last_va_end} > te_start={te_start}"
-
-    train_normal = list(sliding_windows(tr_slice, WIN_LEN, WIN_STEP))
-    train_normal_src = [0] * len(train_normal)  # 0 = anomaly-free, 1 = exp file
-    val_normal = list(sliding_windows(va_slice, WIN_LEN, WIN_STEP))
-    test_normal_extra = list(sliding_windows(te_slice, WIN_LEN, WIN_STEP))
+        T = len(af)
+        t_end = int(0.70 * T)
+        v_end = int(0.85 * T)
+        tr_start, tr_end = 0, t_end
+        va_start, va_end = t_end + guard, v_end
+        te_start, te_end = v_end + guard, T
+        tr_slice, va_slice, te_slice = af[tr_start:tr_end], af[va_start:va_end], af[te_start:te_end]
+        last_tr_end = tr_start + ((len(tr_slice) - WIN_LEN) // WIN_STEP) * WIN_STEP + WIN_LEN
+        last_va_end = va_start + ((len(va_slice) - WIN_LEN) // WIN_STEP) * WIN_STEP + WIN_LEN
+        assert last_tr_end <= va_start, f"Train/val overlap: last_tr_end={last_tr_end} > va_start={va_start}"
+        assert last_va_end <= te_start, f"Val/test overlap: last_va_end={last_va_end} > te_start={te_start}"
+        train_normal = list(sliding_windows(tr_slice, WIN_LEN, WIN_STEP))
+        train_normal_src = [0] * len(train_normal)
+        val_normal = list(sliding_windows(va_slice, WIN_LEN, WIN_STEP))
+        test_normal_extra = list(sliding_windows(te_slice, WIN_LEN, WIN_STEP))
 
     # Pre-anomaly segments of fine-tuning files go to TRAIN normals only
     for f in finetune_files:
@@ -201,9 +209,9 @@ def main():
     np.savez_compressed(os.path.join(out_dir, 'domain_C_train_normal.npz'),
                         X=X_tn, y=y_tn, source=np.array(train_normal_src, dtype=np.int64))
     np.savez_compressed(os.path.join(out_dir, 'domain_C_norm_stats.npz'),
-                        mu=mu, sd=sd, norm=np.array(args.norm), cal_k=np.array(K if args.norm == 'percal' else 0))
+                        mu=mu, sd=scale, norm=np.array(args.norm), cal_k=np.array(K if args.norm == 'percal' else 0))
     print(f"Domain C [{args.norm}, K={K if args.norm == 'percal' else 0}] train_normal: {X_tn.shape} "
-          f"(guard={guard}, val_normal={X_vn.shape[0]}, test_normal_extra={len(test_normal_extra)})")
+          f"(guard={guard}, val_normal_af={X_vn.shape[0]}, test_normal_af={len(test_normal_extra)})")
 
     ft_X, ft_y = [], []
     for f in finetune_files:
@@ -232,7 +240,7 @@ def main():
                             X=np.empty((0, N_SENSORS, WIN_LEN), dtype=np.float32),
                             y=np.empty(0, dtype=np.int64))
 
-    val_fault_X, val_fault_y = [], []
+    val_exp_X, val_exp_y = [], []
     for f in val_files:
         data_raw, labels_raw = load_fault_file(f)
         data_z, labels = prep_file(data_raw, labels_raw)
@@ -240,20 +248,20 @@ def main():
         for si, w in enumerate(wins):
             s = si * WIN_STEP
             lab = int(labels[s:s + WIN_LEN].max())
-            if lab > 0:
-                val_fault_X.append(w)
-                val_fault_y.append(lab)
+            if args.norm == 'percal' or lab > 0:
+                val_exp_X.append(w)
+                val_exp_y.append(lab)
 
-    if val_fault_X:
-        vfX = np.stack(val_fault_X).astype(np.float32)
-        vfy = np.array(val_fault_y, dtype=np.int64)
+    if val_exp_X:
+        vfX = np.stack(val_exp_X).astype(np.float32)
+        vfy = np.array(val_exp_y, dtype=np.int64)
         X_val = np.concatenate([X_vn, vfX], axis=0) if len(X_vn) else vfX
         y_val = np.concatenate([y_vn, vfy], axis=0) if len(y_vn) else vfy
     else:
         X_val, y_val = X_vn, y_vn
 
     np.savez_compressed(os.path.join(out_dir, 'domain_C_val.npz'), X=X_val, y=y_val)
-    print(f"Domain C val: {X_val.shape}")
+    print(f"Domain C val: {X_val.shape} (pos={(y_val > 0).sum()}, neg={(y_val == 0).sum()})")
 
     test_X_list, test_y_list, test_src_list = [], [], []
     for w in test_normal_extra:

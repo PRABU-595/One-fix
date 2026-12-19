@@ -271,6 +271,7 @@ def finetune_domain(domain, pretrain_config, label_frac, seed, device,
     rng = np.random.default_rng(seed)
     max_encoder_grad_frozen = 0.0
     max_encoder_grad_thawed = 0.0
+    max_stem_grad_frozen = 0.0
 
     for epoch in range(epochs):
         encoder_is_frozen = (epoch < effective_thaw_epoch)
@@ -302,6 +303,12 @@ def finetune_domain(domain, pretrain_config, label_frac, seed, device,
                     else:
                         if gn > max_encoder_grad_thawed:
                             max_encoder_grad_thawed = gn
+            if encoder_is_frozen:
+                for p in stem_module.parameters():
+                    if p.grad is not None:
+                        sn = float(p.grad.detach().norm().item())
+                        if sn > max_stem_grad_frozen:
+                            max_stem_grad_frozen = sn
             torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
             optimizer.step()
 
@@ -347,6 +354,7 @@ def finetune_domain(domain, pretrain_config, label_frac, seed, device,
         'n_val_fault': n_val_fault,
         'max_encoder_grad_frozen': max_encoder_grad_frozen,
         'max_encoder_grad_thawed': max_encoder_grad_thawed,
+        'max_stem_grad_frozen': max_stem_grad_frozen,
         'checkpoint': ckpt_out
     }
 
@@ -399,7 +407,8 @@ def main():
                               f"{pretrain_config} {domain} frac={frac:.2f} seed={seed} "
                               f"(n_tr_f={result['n_train_fault']}, n_va_f={result['n_val_fault']}, "
                               f"enc_grad_frz={result['max_encoder_grad_frozen']:.2e}, "
-                              f"enc_grad_thw={result['max_encoder_grad_thawed']:.2e})")
+                              f"enc_grad_thw={result['max_encoder_grad_thawed']:.2e}, "
+                              f"stem_grad_frz={result['max_stem_grad_frozen']:.2e})")
 
     os.makedirs(args.out_dir, exist_ok=True)
     out_json = os.path.join(args.out_dir, 'finetune_results.json')

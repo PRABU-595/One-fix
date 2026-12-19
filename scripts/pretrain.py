@@ -87,25 +87,6 @@ def apply_temporal_mask(batch, mask_ratio=0.20):
     return masked
 
 
-def vicreg_latent_loss(z_list):
-    """
-    Cross-domain latent variance & covariance regularization on concatenated embeddings.
-    Multi-domain pretraining benefits from richer cross-domain batch diversity, preventing
-    dimensional collapse in the 64-dim shared TCN representation.
-    """
-    z = torch.cat(z_list, dim=0)
-    if len(z) < 4:
-        return torch.tensor(0.0, device=z.device)
-    z_centered = z - z.mean(dim=0, keepdim=True)
-    std_z = torch.sqrt(z_centered.var(dim=0) + 1e-4)
-    var_loss = torch.mean(F.relu(1.0 - std_z))
-
-    cov = (z_centered.T @ z_centered) / max(1, (len(z) - 1))
-    off_diag = cov - torch.diag(torch.diag(cov))
-    cov_loss = (off_diag ** 2).sum() / z.shape[1]
-    return 0.15 * var_loss + 0.05 * cov_loss
-
-
 def pretrain_run(config_name, domains, seed, steps, device, smoke=False, norm='group',
                  data_dir='outputs/v2', out_dir='outputs/v2',
                  mask_ratio=0.20, lr=1e-3, wd=1e-4, batch_size=128,
@@ -180,6 +161,9 @@ def pretrain_run(config_name, domains, seed, steps, device, smoke=False, norm='g
             recon_str = " ".join([f"{d}:{last_recon_losses[d]:.4f}" for d in domains])
             print(f"[{config_name} seed={seed}] step {step+1}/{steps} loss={joint_loss.item():.4f} recon=({recon_str})")
 
+    epochs_equiv = {d: (steps * min(batch_size, len(datasets[d]))) / max(1, len(datasets[d])) for d in domains}
+    print(f"  [epochs_equiv] {config_name} seed={seed}: " + ", ".join([f"{d}={v:.1f}" for d, v in epochs_equiv.items()]))
+
     # Save checkpoint under out_dir (preserves v1 checkpoints/)
     suffix = '_bn' if norm == 'batch' else ''
     ckpt_dir = os.path.join(out_dir, 'checkpoints', config_name)
@@ -197,6 +181,7 @@ def pretrain_run(config_name, domains, seed, steps, device, smoke=False, norm='g
         'lr': lr,
         'batch_size': batch_size,
         'last_recon_losses': last_recon_losses,
+        'epochs_equiv': epochs_equiv,
     }
     for d in domains:
         state_dict_payload[f'stem_{d}'] = getattr(model, f'stem_{d}').state_dict()
