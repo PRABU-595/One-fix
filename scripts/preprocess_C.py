@@ -4,6 +4,7 @@ Output shape per window: [8, 60] (8 sensors, 60 time steps)
 Normal pool: anomaly_free.csv + pre-anomaly segments of experiment files.
 Split ordering: test files first (seed=42), then val (seed=43), then finetune (rest).
 """
+import argparse
 import glob
 import os
 import sys
@@ -76,7 +77,14 @@ def sliding_windows(data, win_len, win_step):
 
 
 def main():
-    os.makedirs('outputs', exist_ok=True)
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--out-dir', default='outputs/v2', help='Output directory (preserves outputs/ v1)')
+    parser.add_argument('--norm', default='percal', choices=['percal', 'global'],
+                        help='percal: per-file first-K=100 healthy calibration (Option B); global: anomaly-free[:70%%] stats (Option A)')
+    parser.add_argument('--cal-k', type=int, default=100, help='Calibration rows per file for --norm percal')
+    args = parser.parse_args()
+    out_dir = args.out_dir
+    os.makedirs(out_dir, exist_ok=True)
 
     af_path = glob.glob('data/domain_C/SKAB/data/anomaly-free/*.csv')
     if not af_path:
@@ -112,23 +120,73 @@ def main():
     val_files = [exp_files[i] for i in val_idx]
     finetune_files = [exp_files[i] for i in ft_idx]
 
-    normal_segments = []
-    if af_path:
-        arr = zscore(load_skab_csv(af_path[0]))
-        normal_segments.extend(sliding_windows(arr, WIN_LEN, WIN_STEP))
+    # Fit normalization strictly on TRAIN normal data only (anomaly-free file, first 70%)
+    if not af_path:
+        print("ERROR: anomaly-free.csv required for train-only normalization. Halting.", file=sys.stderr)
+        sys.exit(1)
 
+    af_raw = load_skab_csv(af_path[0])  # [T, 8], raw
+    K = args.cal_k
+    guard = WIN_LEN
+
+    if args.norm == 'percal':
+        def cal_stats(a):
+            return a[:K].mean(axis=0, keepdims=True), a[:K].std(axis=0, keepdims=True)
+
+        # Floor computed from train-side files ONLY (anomaly-free + finetune_files)
+        train_side_arrays = [af_raw] + [load_fault_file(f)[0] for f in finetune_files]
+        train_sds = np.stack([cal_stats(a)[1][0] for a in train_side_arrays], axis=0)
+        floor = 0.1 * np.median(train_sds, axis=0, keepdims=True) + 1e-8
+
+        def prep_file(data, labels=None):
+            mu_f, sd_f = cal_stats(data)
+            sd_f = np.maximum(sd_f, floor)
+            x = ((data - mu_f) / sd_f)[K:]
+            return x, (None if labels is None else labels[K:])
+
+        af, _ = prep_file(af_raw)
+        mu, sd = cal_stats(af_raw)
+        sd = np.maximum(sd, floor)
+    else:
+        t_end_raw = int(0.70 * len(af_raw))
+        mu = af_raw[:t_end_raw].mean(axis=0, keepdims=True)
+        sd = af_raw[:t_end_raw].std(axis=0, keepdims=True) + 1e-8
+
+        def prep_file(data, labels=None):
+            return (data - mu) / sd, labels
+
+        af, _ = prep_file(af_raw)
+
+    T = len(af)
+    t_end = int(0.70 * T)
+    v_end = int(0.85 * T)
+
+    # Non-overlapping temporal splits with explicit GUARD gap of WIN_LEN samples
+    tr_start, tr_end = 0, t_end
+    va_start, va_end = t_end + guard, v_end
+    te_start, te_end = v_end + guard, T
+    tr_slice = af[tr_start:tr_end]
+    va_slice = af[va_start:va_end]
+    te_slice = af[te_start:te_end]
+    last_tr_end = tr_start + ((len(tr_slice) - WIN_LEN) // WIN_STEP) * WIN_STEP + WIN_LEN
+    last_va_end = va_start + ((len(va_slice) - WIN_LEN) // WIN_STEP) * WIN_STEP + WIN_LEN
+    assert last_tr_end <= va_start, f"Train/val overlap: last_tr_end={last_tr_end} > va_start={va_start}"
+    assert last_va_end <= te_start, f"Val/test overlap: last_va_end={last_va_end} > te_start={te_start}"
+
+    train_normal = list(sliding_windows(tr_slice, WIN_LEN, WIN_STEP))
+    train_normal_src = [0] * len(train_normal)  # 0 = anomaly-free, 1 = exp file
+    val_normal = list(sliding_windows(va_slice, WIN_LEN, WIN_STEP))
+    test_normal_extra = list(sliding_windows(te_slice, WIN_LEN, WIN_STEP))
+
+    # Pre-anomaly segments of fine-tuning files go to TRAIN normals only
     for f in finetune_files:
-        data, labels = load_fault_file(f)
-        first_anom = np.argmax(labels > 0) if labels.max() > 0 else len(labels)
+        data_raw, labels_raw = load_fault_file(f)
+        data_z, labels = prep_file(data_raw, labels_raw)
+        first_anom = int(np.argmax(labels > 0)) if labels.max() > 0 else len(labels)
         if first_anom > WIN_LEN:
-            pre = zscore(data[:first_anom])
-            normal_segments.extend(sliding_windows(pre, WIN_LEN, WIN_STEP))
-
-    n_total = len(normal_segments)
-    n_tr = max(1, int(0.70 * n_total))
-    n_v = max(n_tr + 1, int(0.85 * n_total))
-    train_normal = normal_segments[:n_tr]
-    val_normal = normal_segments[n_tr:n_v]
+            pw = list(sliding_windows(data_z[:first_anom], WIN_LEN, WIN_STEP))
+            train_normal.extend(pw)
+            train_normal_src.extend([1] * len(pw))
 
     def windows_to_array(wins):
         if not wins:
@@ -140,42 +198,44 @@ def main():
     X_tn, y_tn = windows_to_array(train_normal)
     X_vn, y_vn = windows_to_array(val_normal)
 
-    np.savez_compressed('outputs/domain_C_train_normal.npz', X=X_tn, y=y_tn)
-    print(f"Domain C train_normal: {X_tn.shape}")
+    np.savez_compressed(os.path.join(out_dir, 'domain_C_train_normal.npz'),
+                        X=X_tn, y=y_tn, source=np.array(train_normal_src, dtype=np.int64))
+    np.savez_compressed(os.path.join(out_dir, 'domain_C_norm_stats.npz'),
+                        mu=mu, sd=sd, norm=np.array(args.norm), cal_k=np.array(K if args.norm == 'percal' else 0))
+    print(f"Domain C [{args.norm}, K={K if args.norm == 'percal' else 0}] train_normal: {X_tn.shape} "
+          f"(guard={guard}, val_normal={X_vn.shape[0]}, test_normal_extra={len(test_normal_extra)})")
 
     ft_X, ft_y = [], []
     for f in finetune_files:
-        data, labels = load_fault_file(f)
-        data_z = zscore(data)
+        data_raw, labels_raw = load_fault_file(f)
+        data_z, labels = prep_file(data_raw, labels_raw)
         wins = sliding_windows(data_z, WIN_LEN, WIN_STEP)
-        win_labels = []
-        for start in range(0, len(data_z) - WIN_LEN + 1, WIN_STEP):
-            win_labels.append(int(labels[start:start + WIN_LEN].max()))
-        for w, lab in zip(wins, win_labels):
+        for si, w in enumerate(wins):
+            s = si * WIN_STEP
             ft_X.append(w)
-            ft_y.append(lab)
+            ft_y.append(int(labels[s:s + WIN_LEN].max()))
 
     if ft_X:
         X_ft = np.stack(ft_X).astype(np.float32)
         y_ft = np.array(ft_y, dtype=np.int64)
         mask = y_ft > 0
         if np.any(mask):
-            np.savez_compressed('outputs/domain_C_finetune_fault.npz',
+            np.savez_compressed(os.path.join(out_dir, 'domain_C_finetune_fault.npz'),
                                 X=X_ft[mask], y=y_ft[mask])
             print(f"Domain C finetune_fault: {X_ft[mask].shape}")
         else:
-            np.savez_compressed('outputs/domain_C_finetune_fault.npz',
+            np.savez_compressed(os.path.join(out_dir, 'domain_C_finetune_fault.npz'),
                                 X=np.empty((0, N_SENSORS, WIN_LEN), dtype=np.float32),
                                 y=np.empty(0, dtype=np.int64))
     else:
-        np.savez_compressed('outputs/domain_C_finetune_fault.npz',
+        np.savez_compressed(os.path.join(out_dir, 'domain_C_finetune_fault.npz'),
                             X=np.empty((0, N_SENSORS, WIN_LEN), dtype=np.float32),
                             y=np.empty(0, dtype=np.int64))
 
     val_fault_X, val_fault_y = [], []
     for f in val_files:
-        data, labels = load_fault_file(f)
-        data_z = zscore(data)
+        data_raw, labels_raw = load_fault_file(f)
+        data_z, labels = prep_file(data_raw, labels_raw)
         wins = sliding_windows(data_z, WIN_LEN, WIN_STEP)
         for si, w in enumerate(wins):
             s = si * WIN_STEP
@@ -192,29 +252,22 @@ def main():
     else:
         X_val, y_val = X_vn, y_vn
 
-    np.savez_compressed('outputs/domain_C_val.npz', X=X_val, y=y_val)
+    np.savez_compressed(os.path.join(out_dir, 'domain_C_val.npz'), X=X_val, y=y_val)
     print(f"Domain C val: {X_val.shape}")
 
-    test_normal_extra = normal_segments[n_v:]
-    test_X_list, test_y_list = [], []
+    test_X_list, test_y_list, test_src_list = [], [], []
     for w in test_normal_extra:
         test_X_list.append(w)
         test_y_list.append(0)
+        test_src_list.append(0)  # 0 = anomaly-free
 
+    # Test files: single pass, per-file calibration (or global), no duplicate pre-anomaly block
     unit_X_test, unit_y_test = [], []
     for f in test_files:
-        data, labels = load_fault_file(f)
-        data_z = zscore(data)
+        data_raw, labels_raw = load_fault_file(f)
+        data_z, labels = prep_file(data_raw, labels_raw)
         wins = sliding_windows(data_z, WIN_LEN, WIN_STEP)
         file_X, file_y = [], []
-
-        first_anom = np.argmax(labels > 0) if labels.max() > 0 else len(labels)
-        if first_anom > WIN_LEN:
-            pre = zscore(data[:first_anom])
-            pre_wins = sliding_windows(pre, WIN_LEN, WIN_STEP)
-            for w in pre_wins:
-                file_X.append(w)
-                file_y.append(0)
 
         for si, w in enumerate(wins):
             s = si * WIN_STEP
@@ -227,20 +280,23 @@ def main():
             unit_y_test.append(np.array(file_y, dtype=np.int64))
         test_X_list.extend(file_X)
         test_y_list.extend(file_y)
+        test_src_list.extend([1] * len(file_X))  # 1 = experiment file
 
     if test_X_list:
         X_test = np.stack(test_X_list).astype(np.float32)
         y_test = np.array(test_y_list, dtype=np.int64)
+        src_test = np.array(test_src_list, dtype=np.int64)
     else:
         X_test = np.empty((0, N_SENSORS, WIN_LEN), dtype=np.float32)
         y_test = np.empty(0, dtype=np.int64)
+        src_test = np.empty(0, dtype=np.int64)
 
-    np.savez_compressed('outputs/domain_C_test.npz', X=X_test, y=y_test)
-    np.savez_compressed('outputs/domain_C_test_byunit.npz',
+    np.savez_compressed(os.path.join(out_dir, 'domain_C_test.npz'), X=X_test, y=y_test, source=src_test)
+    np.savez_compressed(os.path.join(out_dir, 'domain_C_test_byunit.npz'),
                         unit_X=np.array(unit_X_test, dtype=object),
                         unit_y=np.array(unit_y_test, dtype=object))
-    print(f"Domain C test: {X_test.shape}")
-    print("Domain C preprocessing complete.")
+    print(f"Domain C test: {X_test.shape} (pos={(y_test > 0).sum()}, neg={(y_test == 0).sum()}, exp_only={(src_test == 1).sum()})")
+    print(f"Domain C preprocessing complete -> {out_dir}")
 
 
 if __name__ == '__main__':

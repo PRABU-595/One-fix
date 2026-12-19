@@ -36,16 +36,18 @@ def _merge_state(ckpt, base_model, domain):
 
 def _fuse_conv1d_norm(conv_module, norm_module):
     """
-    Extract Conv1d weights [out_c, in_c, k] -> Keras Conv1D layout [k, in_c, out_c]
-    and fold affine GroupNorm/BatchNorm scale (weight) and shift (bias) into the conv layer
-    for 100% CMSIS-NN INT8 operator compatibility.
+    Extract Conv1d weights [out_c, in_c, k] -> Keras Conv1D layout [k, in_c, out_c].
+    - BatchNorm (has running_mean): fold exact mean/var/gamma/beta into conv.
+    - GroupNorm (per-sample stats): DO NOT fold; return gn_params dict so Keras
+      applies a true GroupNormalization(groups=..., axis=-1, epsilon=eps) layer.
     """
     w = conv_module.weight.detach().cpu().numpy()  # [out_c, in_c, k]
     b = conv_module.bias.detach().cpu().numpy() if conv_module.bias is not None else np.zeros(w.shape[0], dtype=np.float32)
+    gn_params = None
 
     if norm_module is not None and hasattr(norm_module, 'weight') and norm_module.weight is not None:
-        gamma = norm_module.weight.detach().cpu().numpy()
-        beta = norm_module.bias.detach().cpu().numpy() if norm_module.bias is not None else np.zeros_like(gamma)
+        gamma = norm_module.weight.detach().cpu().numpy().astype(np.float32)
+        beta = norm_module.bias.detach().cpu().numpy().astype(np.float32) if norm_module.bias is not None else np.zeros_like(gamma)
         if hasattr(norm_module, 'running_mean') and norm_module.running_mean is not None:
             mean = norm_module.running_mean.detach().cpu().numpy()
             var = norm_module.running_var.detach().cpu().numpy()
@@ -54,102 +56,164 @@ def _fuse_conv1d_norm(conv_module, norm_module):
             w = w * scale[:, None, None]
             b = (b - mean) * scale + beta
         else:
-            # GroupNorm affine parameters folded with unit-standardized activation scaling
-            w = w * gamma[:, None, None]
-            b = b * gamma + beta
+            gn_params = {
+                'gamma': gamma,
+                'beta': beta,
+                'eps': float(norm_module.eps),
+                'groups': int(norm_module.num_groups),
+            }
 
     # Transpose PyTorch [out_c, in_c, k] -> Keras [k, in_c, out_c]
     w_keras = np.transpose(w, (2, 1, 0)).astype(np.float32)
     b_keras = b.astype(np.float32)
-    return w_keras, b_keras
+    return w_keras, b_keras, gn_params
 
 
-def _convert_via_keras_tflite(base_model, domain, output_path, representative_data):
+def _build_keras_model(base_model, domain, sample_shape):
     """
-    Build exact structural equivalent in tf.keras, copy trained PyTorch weights,
-    and run tf.lite.TFLiteConverter with full INT8 post-training quantization.
+    Build exact structural equivalent in tf.keras matching PyTorch layer order:
+      Conv (activation=None) -> GroupNormalization (if group norm) -> ReLU
     """
     import tensorflow as tf
 
-    # Determine input shape (without batch dim)
-    sample_shape = representative_data.shape[1:]  # A: (257, 17), B: (3, 257, 33), C: (8, 60)
     inp = tf.keras.Input(shape=sample_shape, batch_size=1, dtype=tf.float32, name='input')
+    use_gn = getattr(base_model, 'norm', 'group') == 'group'
+
+    def apply_norm_and_act(tensor, name_prefix, gn_params, add_relu=True):
+        if gn_params is not None:
+            gn = tf.keras.layers.GroupNormalization(
+                groups=gn_params['groups'],
+                axis=-1,
+                epsilon=gn_params['eps'],
+                name=f'{name_prefix}_gn',
+            )
+            tensor = gn(tensor)
+            gn.set_weights([gn_params['gamma'], gn_params['beta']])
+        if add_relu:
+            tensor = tf.keras.layers.ReLU(name=f'{name_prefix}_relu')(tensor)
+        return tensor
 
     if domain == 'A':
-        # PyTorch input: [B, 257, L] -> transpose to Keras [B, L, 257]
+        w_s, b_s, gn_s = _fuse_conv1d_norm(base_model.stem_A.conv, base_model.stem_A.norm)
         x = tf.keras.layers.Permute((2, 1))(inp)
-        stem_conv = tf.keras.layers.Conv1D(64, kernel_size=1, activation='relu', name='stem_A_conv')
+        stem_conv = tf.keras.layers.Conv1D(64, kernel_size=1, activation=None, name='stem_A_conv')
         x = stem_conv(x)
+        stem_conv.set_weights([w_s, b_s])
+        x = apply_norm_and_act(x, 'stem_A', gn_s if use_gn else None, add_relu=True)
     elif domain == 'B':
-        # PyTorch input: [B, 3, 257, L] -> Permute to [B, 257, L, 3]
+        w_b = base_model.stem_B.freq_proj.weight.detach().cpu().numpy().astype(np.float32)
+        b_b = base_model.stem_B.freq_proj.bias.detach().cpu().numpy().astype(np.float32)
+        norm_b = base_model.stem_B.norm
+        gn_b = None
+        if hasattr(norm_b, 'running_mean') and norm_b.running_mean is not None:
+            gamma = norm_b.weight.detach().cpu().numpy()
+            beta = norm_b.bias.detach().cpu().numpy()
+            mean = norm_b.running_mean.detach().cpu().numpy()
+            var = norm_b.running_var.detach().cpu().numpy()
+            scale = gamma / np.sqrt(var + norm_b.eps)
+            w_b = w_b * scale[:, None, None, None]
+            b_b = (b_b - mean) * scale + beta
+        elif use_gn:
+            gn_b = {
+                'gamma': norm_b.weight.detach().cpu().numpy().astype(np.float32),
+                'beta': norm_b.bias.detach().cpu().numpy().astype(np.float32),
+                'eps': float(norm_b.eps),
+                'groups': int(norm_b.num_groups),
+            }
+        w_b_keras = np.transpose(w_b, (2, 3, 1, 0)).astype(np.float32)
         x = tf.keras.layers.Permute((2, 3, 1))(inp)
-        stem_conv2d = tf.keras.layers.Conv2D(64, kernel_size=(257, 1), activation='relu', name='stem_B_conv')
-        x = stem_conv2d(x)  # [B, 1, L, 64]
-        x = tf.keras.layers.Reshape((sample_shape[-1], 64))(x)  # [B, L, 64]
+        stem_conv2d = tf.keras.layers.Conv2D(64, kernel_size=(257, 1), activation=None, name='stem_B_conv')
+        x = stem_conv2d(x)
+        stem_conv2d.set_weights([w_b_keras, b_b])
+        x = tf.keras.layers.Reshape((sample_shape[-1], 64))(x)
+        x = apply_norm_and_act(x, 'stem_B', gn_b, add_relu=True)
     elif domain == 'C':
-        # PyTorch input: [B, 8, L] -> Permute to [B, L, 8]
+        w_s, b_s, gn_s = _fuse_conv1d_norm(base_model.stem_C.conv, base_model.stem_C.norm)
         x = tf.keras.layers.Permute((2, 1))(inp)
-        stem_conv = tf.keras.layers.Conv1D(64, kernel_size=1, activation='relu', name='stem_C_conv')
+        stem_conv = tf.keras.layers.Conv1D(64, kernel_size=1, activation=None, name='stem_C_conv')
         x = stem_conv(x)
+        stem_conv.set_weights([w_s, b_s])
+        x = apply_norm_and_act(x, 'stem_C', gn_s if use_gn else None, add_relu=True)
     else:
         raise ValueError(f"Unknown domain: {domain}")
 
     # SharedTCNEncoder projection
-    proj_layer = tf.keras.layers.Conv1D(64, kernel_size=1, name='enc_proj')
+    w_p, b_p, _ = _fuse_conv1d_norm(base_model.encoder.proj, None)
+    proj_layer = tf.keras.layers.Conv1D(64, kernel_size=1, activation=None, name='enc_proj')
     x = proj_layer(x)
+    proj_layer.set_weights([w_p, b_p])
 
     # 4 Dilated TCN residual blocks: dilations = [1, 1, 2, 2]
-    tcn_layers = []
-    for bi, d in enumerate([1, 1, 2, 2]):
+    for bi, blk in enumerate(base_model.encoder.blocks):
+        d = [1, 1, 2, 2][bi]
         res = x
-        c1 = tf.keras.layers.Conv1D(64, kernel_size=3, padding='same', dilation_rate=d, activation='relu', name=f'b{bi}_c1')
+        w1, b1, gn1 = _fuse_conv1d_norm(blk.conv1, blk.norm1)
+        w2, b2, gn2 = _fuse_conv1d_norm(blk.conv2, blk.norm2)
+
+        c1 = tf.keras.layers.Conv1D(64, kernel_size=3, padding='same', dilation_rate=d, activation=None, name=f'b{bi}_c1')
+        out = c1(x)
+        c1.set_weights([w1, b1])
+        out = apply_norm_and_act(out, f'b{bi}_n1', gn1 if use_gn else None, add_relu=True)
+
         c2 = tf.keras.layers.Conv1D(64, kernel_size=3, padding='same', dilation_rate=d, activation=None, name=f'b{bi}_c2')
-        out = c2(c1(x))
+        out = c2(out)
+        c2.set_weights([w2, b2])
+        out = apply_norm_and_act(out, f'b{bi}_n2', gn2 if use_gn else None, add_relu=False)
+
         x = tf.keras.layers.ReLU(name=f'b{bi}_relu')(tf.keras.layers.Add(name=f'b{bi}_add')([out, res]))
-        tcn_layers.append((c1, c2))
 
     # GlobalMaxPool1D -> AnomalyHead
     z = tf.keras.layers.GlobalMaxPool1D(name='enc_pool')(x)
     head_dense = tf.keras.layers.Dense(1, name=f'head_{domain}')
     out_logit = head_dense(z)
-
-    keras_model = tf.keras.Model(inputs=inp, outputs=out_logit, name=f'shared_tcn_{domain}')
-
-    # Copy trained weights from PyTorch base_model
-    if domain == 'A':
-        w_s, b_s = _fuse_conv1d_norm(base_model.stem_A.conv, base_model.stem_A.norm)
-        keras_model.get_layer('stem_A_conv').set_weights([w_s, b_s])
-    elif domain == 'B':
-        # PyTorch Conv2d weight: [out_c=64, in_c=3, kH=257, kW=1] -> Keras [kH=257, kW=1, in_c=3, out_c=64]
-        w_b = base_model.stem_B.freq_proj.weight.detach().cpu().numpy()
-        b_b = base_model.stem_B.freq_proj.bias.detach().cpu().numpy()
-        gamma = base_model.stem_B.norm.weight.detach().cpu().numpy()
-        beta = base_model.stem_B.norm.bias.detach().cpu().numpy()
-        w_b = w_b * gamma[:, None, None, None]
-        b_b = b_b * gamma + beta
-        w_b_keras = np.transpose(w_b, (2, 3, 1, 0)).astype(np.float32)
-        keras_model.get_layer('stem_B_conv').set_weights([w_b_keras, b_b.astype(np.float32)])
-    elif domain == 'C':
-        w_s, b_s = _fuse_conv1d_norm(base_model.stem_C.conv, base_model.stem_C.norm)
-        keras_model.get_layer('stem_C_conv').set_weights([w_s, b_s])
-
-    # Encoder proj
-    w_p, b_p = _fuse_conv1d_norm(base_model.encoder.proj, None)
-    keras_model.get_layer('enc_proj').set_weights([w_p, b_p])
-
-    # Encoder blocks
-    for bi, blk in enumerate(base_model.encoder.blocks):
-        c1_layer, c2_layer = tcn_layers[bi]
-        w1, b1 = _fuse_conv1d_norm(blk.conv1, blk.norm1)
-        w2, b2 = _fuse_conv1d_norm(blk.conv2, blk.norm2)
-        c1_layer.set_weights([w1, b1])
-        c2_layer.set_weights([w2, b2])
-
-    # Head
     head_mod = getattr(base_model, f'head_{domain}').fc
     w_h = head_mod.weight.detach().cpu().numpy().T.astype(np.float32)  # [64, 1]
     b_h = head_mod.bias.detach().cpu().numpy().astype(np.float32)      # [1]
     head_dense.set_weights([w_h, b_h])
+
+    return tf.keras.Model(inputs=inp, outputs=out_logit, name=f'shared_tcn_{domain}')
+
+
+def verify_fp32_equivalence(base_model, domain, sample_inputs, tol=1e-3):
+    """Compare PyTorch FP32 outputs vs Keras/FP32 TFLite outputs on sample_inputs."""
+    import torch
+    import tensorflow as tf
+
+    base_model.eval()
+    sample_shape = sample_inputs.shape[1:]
+    keras_model = _build_keras_model(base_model, domain, sample_shape)
+
+    conv_fp32 = tf.lite.TFLiteConverter.from_keras_model(keras_model)
+    tflite_fp32 = conv_fp32.convert()
+    interp = tf.lite.Interpreter(model_content=tflite_fp32)
+    interp.allocate_tensors()
+    in_det = interp.get_input_details()[0]
+    out_det = interp.get_output_details()[0]
+
+    max_diff = 0.0
+    for i in range(min(50, len(sample_inputs))):
+        xb = sample_inputs[i:i + 1].astype(np.float32)
+        with torch.no_grad():
+            pt_out = float(base_model(torch.tensor(xb), domain).detach().cpu().numpy().flatten()[0])
+        interp.set_tensor(in_det['index'], xb)
+        interp.invoke()
+        tf_out = float(interp.get_tensor(out_det['index']).flatten()[0])
+        max_diff = max(max_diff, abs(pt_out - tf_out))
+
+    ok = max_diff <= tol
+    print(f"FP32 equivalence Domain {domain}: max_abs_diff={max_diff:.6e} -> {'PASS' if ok else 'FAIL'} (tol={tol})")
+    return ok, max_diff
+
+
+def _convert_via_keras_tflite(base_model, domain, output_path, representative_data):
+    """
+    Build exact structural equivalent in tf.keras, verify FP32 equivalence,
+    and run tf.lite.TFLiteConverter with full INT8 post-training quantization.
+    """
+    import tensorflow as tf
+
+    sample_shape = representative_data.shape[1:]  # A: (257, 17), B: (3, 257, 33), C: (8, 60)
+    keras_model = _build_keras_model(base_model, domain, sample_shape)
 
     # Representative dataset generator for INT8 calibration
     def rep_gen():

@@ -49,6 +49,9 @@ data/
 outputs/checkpoints/
 outputs/interop/
 outputs/*.npz
+outputs/v2/checkpoints/
+outputs/v2/*.npz
+*.npz
 *.pt
 *.pth
 *.ckpt
